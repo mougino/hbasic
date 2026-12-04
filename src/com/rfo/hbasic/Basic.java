@@ -70,6 +70,7 @@ import android.support.v4.app.OnBackPressedCallback;
 import android.support.v4.app.OnBackPressedDispatcher;
 
 import ftpServer.Server;							// -humpty 0301 keep hold of the ftp server
+import ftpServer.FtpController;						// Refs #2: FTP auto-start & notifications
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -407,6 +408,10 @@ public class Basic extends Activity {
 		if (isAPK) {
 			createForAPK();
 		} else {
+			// Fix #2: Auto-start FTP server in Editor mode only for com.rfo.hbasic (never in user APKs)
+			if ("com.rfo.hbasic".equals(mBasicPackage)) {
+				FtpController.startServer(this);
+			}
 			createForSB();
 		}
 	}//_OnCreate2

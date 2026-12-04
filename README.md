@@ -121,7 +121,47 @@ Follow the steps below to build the project in **Visual Studio Code** ([powerful
 
 ---
 
-## 4. Data Privacy
+## 4. Embedded FTP Server & UDP Discovery
+
+In Editor mode (`com.rfo.hbasic` only—disabled in exported user APKs), **hBasic** automatically starts a built-in FTP server on TCP port **`2345`** (default credentials: `hbasic` / `hbasic`) and displays its current `IP:port` along with **Start Server / Stop Server** controls in an Android status-bar notification.
+
+To let PC scripts connect without hardcoding a dynamic DHCP IP or installing external daemons, `hBasic` also runs a **UDP discovery responder on port `2345`**:
+* Send `HBASIC_DISCOVER` via UDP broadcast (`255.255.255.255:2345`).
+* `hBasic` replies immediately with `HBASIC_FTP|<ip>|<port>`.
+
+### Auto-Connect Snippets
+
+**Linux / macOS (Bash + Python 3):**
+```bash
+HBASIC_URL=\$(python3 -c '
+import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+s.settimeout(2.0)
+s.sendto(b"HBASIC_DISCOVER", ("255.255.255.255", 2345))
+data, _ = s.recvfrom(256)
+_, ip, port = data.decode().split("|")
+print(f"ftp://hbasic@{ip}:{port}/")
+')
+echo "Connecting to \$HBASIC_URL"
+```
+
+**Windows (PowerShell):**
+```powershell
+\$udp = New-Object System.Net.Sockets.UdpClient
+udp.EnableBroadcast = true
+\(udp.Client.ReceiveTimeout = 2000\)bytes = [Text.Encoding]::UTF8.GetBytes("HBASIC_DISCOVER")
+null = udp.Send(bytes, bytes.Length, "255.255.255.255", 2345)
+\$ep = New-Object System.Net.IPEndPoint([Net.IPAddress]::Any, 0)
+\(resp = [Text.Encoding]::UTF8.GetString(\)udp.Receive([ref]\(ep))\)udp.Close()
+parts = resp -split "\|"
+\$hbasicUrl = "ftp://hbasic@(parts[1]):(parts[2])/"
+Write-Output "Connecting to \$hbasicUrl"
+```
+
+---
+
+## 5. Data Privacy
 
 **hBasic does not collect, store, or transmit any personal or private user data.**
 

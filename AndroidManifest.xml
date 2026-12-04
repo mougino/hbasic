@@ -51,6 +51,9 @@ This file is part of BASIC! for Android
 	<uses-permission android:name="android.permission.VIBRATE" />
 	<uses-permission android:name="android.permission.WAKE_LOCK" />
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+	<!-- Refs #2: Keep FTP server alive in background via Foreground Service -->
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
 	<uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 	<uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
@@ -92,6 +95,12 @@ This file is part of BASIC! for Android
 				<category android:name="android.intent.category.DEFAULT" />
 			</intent-filter>
 		</receiver>
+
+		<!-- Refs #2: Foreground service keeping FTP server alive + Start/Stop actions -->
+		<service
+			android:name="ftpServer.FtpController"
+			android:exported="false"
+			android:foregroundServiceType="dataSync" />
 
 		<activity
 			android:id="@+id/basic_screen"

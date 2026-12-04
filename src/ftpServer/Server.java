@@ -4,7 +4,10 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 
+import java.net.Inet4Address;			// Refs #2: to filter IPv4 addresses via NetworkInterface
 import java.net.InetAddress;				// -humpty: to get myIP
+import java.net.NetworkInterface;		// Refs #2: to enumerate active network interfaces
+import java.util.Enumeration;				// Refs #2: to iterate over interfaces and addresses
 import java.net.DatagramSocket;
 
 /**
@@ -18,6 +21,7 @@ import java.net.DatagramSocket;
  * hFTPS 	v1.0 Modified by -humpty Nov 2020 - Sep 2021 cater for android + enhancements
  * 			v1.4 (see Worker.java)
  *			v1.5 Option to force a loopback address
+ *			v1.6 Dec 2026 Bind on 0.0.0.0 and detect real LAN IPv4 via NetworkInterface (Fix #2)
  */
 public class Server extends Thread				// for embedded mode, create object and use start instead of run.
 {												// there should only ever be one object for the server,
@@ -29,6 +33,7 @@ public class Server extends Thread				// for embedded mode, create object and us
 	public static String myIP = "(error)";			// ditto. For the caller to display ip and for worker to use
 	public static String root;						// the server root directory and for worker to use
 													// set externally if embedded or in main if cmdline
+	public static String lastError = "";			// Refs #2: Holds bind error details for notification
 
     public ServerSocket welcomeSocket;				// this is for the caller to close us
 	private Socket client = null;
@@ -45,22 +50,35 @@ public class Server extends Thread				// for embedded mode, create object and us
         super();
 	}
 
-    public void run()
+    public boolean bindSocket()						// Refs #2: Bind on 0.0.0.0 and detect actual LAN IPv4
     {
+        lastError = "";
         try
         {
+            myIP = getIP();
             welcomeSocket = new ServerSocket(controlPort);
-			serverRunning = true;
+            serverRunning = true;
+            return true;
         }
         catch (Exception e)
         {
-			serverRunning = false;
+            serverRunning = false;
+            lastError = e.getMessage();
             debugOut ("Could not create server socket");
-			return;
-//~            System.exit(-1);
+            return false;
         }
+    }//_bindSocket
 
-		myIP = getIP();		// get myIP and save it for caller and also for worker(s)
+    public void run()
+    {
+        if (welcomeSocket == null)
+        {
+            if (!bindSocket())
+            {
+                return;
+//~                System.exit(-1);
+            }
+        }
 
         debugOut ("hFTP Server started. Listening.. " + myIP + ":" + controlPort);
         int noOfThreads = 0;
@@ -89,7 +107,7 @@ public class Server extends Thread				// for embedded mode, create object and us
         }//_while
 		try
         {
-            if (!welcomeSocket.isClosed()) welcomeSocket.close();
+            if (welcomeSocket != null && !welcomeSocket.isClosed()) welcomeSocket.close();
 			serverRunning = false;						// flag that we have stopped
             debugOut ("Server was stopped");
         }
@@ -100,7 +118,7 @@ public class Server extends Thread				// for embedded mode, create object and us
         }
     }//_run
 //----------------------------------------------
-	private String getIP ()							// get my IP
+	public static String getIP ()					// get my IP (public static so FtpController can refresh it)
 	{
 		if (myIP.equals ("loopback")) return "127.0.0.1";	// forced loopback ?
 
@@ -118,18 +136,39 @@ public class Server extends Thread				// for embedded mode, create object and us
 		// (C)	use NetworkInterface to get a list of IPs and pick the first one
 		// 		that isn't loopback or link-local		(aka Basic's SOCKET.MYIP)
 		// or
-		// (D) use a DatagramSocket 		(https://stackoverflow.com/questions/9481865/)
+		// (D) use a DatagramSocket 		(https://stackoverflow.com)
 
+		// Refs #2: Use method (C) NetworkInterface so offline LAN/hotspot IPv4 detection works without internet
 		String ip = "127.0.0.1";
-		try(final DatagramSocket socket = new DatagramSocket())
+		try
 		{
-			socket.connect(InetAddress.getByName("8.8.8.8"), 10002);	// (this doesn't have to be reachable)
-			ip = socket.getLocalAddress().getHostAddress();
-			if (ip.equals("::")) return "127.0.0.1";		// fallback to loopback on same machine
+			String fallbackSiteLocal = null;
+			Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+			while (interfaces != null && interfaces.hasMoreElements())
+			{
+				NetworkInterface iface = interfaces.nextElement();
+				if (!iface.isUp() || iface.isLoopback()) continue;
+
+				Enumeration<InetAddress> addresses = iface.getInetAddresses();
+				while (addresses.hasMoreElements())
+				{
+					InetAddress addr = addresses.nextElement();
+					if (addr instanceof Inet4Address && !addr.isLoopbackAddress())
+					{
+						String candidate = addr.getHostAddress();
+						if (iface.getName().startsWith("wlan")) return candidate; // Prefer Wi-Fi
+						if (addr.isSiteLocalAddress() && fallbackSiteLocal == null)
+						{
+							fallbackSiteLocal = candidate;
+						}
+					}
+				}
+			}
+			if (fallbackSiteLocal != null) return fallbackSiteLocal;
 		}
 		catch(Exception e)
 		{
-			debugOut ("getIP> Could not get my IP");
+			debugOutStatic ("getIP> Could not get my IP");
 			return "127.0.0.1";								// don't fail, return something
 		}
 		return ip;	// success
@@ -137,10 +176,15 @@ public class Server extends Thread				// for embedded mode, create object and us
 
 	private void debugOut (String msg)
 	{
+		debugOutStatic(msg);
+	}//_debugOut
+
+	private static void debugOutStatic (String msg)
+	{
 		if (debugMode)
 		{
-			System.out.println("Server Thread " + this.getId() + ": " + msg);
+			System.out.println("Server Thread " + Thread.currentThread().getId() + ": " + msg);
 		}
-	}//_debugOut
+	}//_debugOutStatic
 //----------------------------------------------
 }//_Server

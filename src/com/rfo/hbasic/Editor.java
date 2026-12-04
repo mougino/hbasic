@@ -530,17 +530,17 @@ public class Editor extends Activity {
 		super.onRestart();
 		Log.v(LOGTAG, "onRestart");
 	}
+*/
 
 	@Override
 	protected void onDestroy()
-	{														// -humpty 0301 (do we really want to do this ?)
-		if (isFinishing() && ftpserver !=null)				// close ftp server if editor shuts down
-			try {ftpserver.welcomeSocket.close();}	catch (IOException e) {}
+	{														// Refs #2: Close FTP server & clear notification if editor finishes
+		if (isFinishing())									// isFinishing() ensures the FTP server stays running when user runs a .bas program
+			ftpServer.FtpController.shutdown(this);			// or rotate the screen, and only shuts down when Editor actually exits
 
 		super.onDestroy();
 		Log.v(LOGTAG, "onDestroy");
 	}
-*/
 
 
 	@TargetApi(Build.VERSION_CODES.HONEYCOMB)
@@ -556,10 +556,7 @@ public class Editor extends Activity {
 	@Override
 	public boolean onPrepareOptionsMenu(Menu menu)
 	{
-		MenuItem item = menu.findItem(R.id.ftpserver);		// set the ftp menu according to state
-		if (Basic.ftpserver == null)	item.setTitle("Start FTP server");
-		else					item.setTitle("Stop FTP Server");
-
+		// Refs #2: FTP start/stop menu removed in favor of notification controls
 		InputMethodManager imm = (InputMethodManager)
 			getApplicationContext().getSystemService(Context.INPUT_METHOD_SERVICE);
 		imm.hideSoftInputFromWindow(mText.getWindowToken(), 0);	// hide keyboard
@@ -572,6 +569,7 @@ public class Editor extends Activity {
 		super.onCreateOptionsMenu(menu);					// set up and display the Menu
 		MenuInflater inflater = getMenuInflater();
 		inflater.inflate(R.menu.editor, menu);
+		menu.removeItem(R.id.ftpserver);					// Refs #2: Replaced by status-bar notification
 		mMenu = menu;
 		Settings.menuItemsToActionBar(this, menu);
 		return true;
@@ -661,11 +659,6 @@ public class Editor extends Activity {
 				startActivity(new Intent(this, Delete.class));	// Go to Delete Activity
 				return true;
 
-			case R.id.ftpserver:							// -humpty 0301 FTP Server toggle
-				toggleFTPserver();
-				invalidateOptionsMenu();					// force a menu update
-				return true;
-
 			case R.id.settings:								// SETTINGS
 				startActivity(new Intent(this, Settings.class));// Start the Setting activity
 				return true;
@@ -680,6 +673,7 @@ public class Editor extends Activity {
 
 			case R.id.exit:									// EXIT
 				if (Saved) {								// If program has been saved
+					ftpServer.FtpController.shutdown(this);	// Refs #2: Stop FTP server & clear notification on exit
 					finish();								// exit immediately
 				} else {
 					doSaveDialog(Action.EXIT);				// Ask if the user wants to save before exiting
@@ -942,6 +936,7 @@ public class Editor extends Activity {
 			clearProgram();									// then go do clear
 			break;
 		case EXIT:											// if diverted from Doing Exit
+			ftpServer.FtpController.shutdown(this);			// Refs #2: Stop FTP server & clear notification on exit
 			finish();										// then exit
 			break;
 		}
@@ -1013,63 +1008,6 @@ public class Editor extends Activity {
 		alert.show();
 	}//_waitMessage
 //-------------------------------------------------------------------------
-	public void toggleFTPserver ()					// -humpty 0301 switch FTP server to run or stop
-	{
-		Server.root = Basic.basePath;
-		Server ftpserver  = Basic.ftpserver;		// our server is saved in the Basic activity
-		if (ftpserver == null)							// start server
-		{
-			int port = Settings.getFtpPort(this);		// first check the port number
-			if (port < 0)								// if invalid port
-			{
-				waitMessage ("hFtp Server", "Invalid Port Number!\nStart Aborted");
-				return;
-			}
-			Worker.validUser = Settings.getFtpUsername(this);
-			Worker.validPassword = Settings.getFtpPassword(this);
-
-			boolean loopback = Settings.getFtpLoopback(this);
-			if (loopback)	Server.myIP = "loopback";
-			else			Server.myIP = "";
-
-			ftpserver = new Server();					// create it
-			ftpserver.controlPort = port;
-			ftpserver.start();							// start it on a new thread
-			try { Thread.sleep(200); } catch(InterruptedException e) {}	// give it some time to start
-
-			if (ftpserver.serverRunning)
-			{
-				waitMessage ("hFtp Server", "Server Started\n"
-							+ ftpserver.myIP + ":" +ftpserver.controlPort
-							);
-			}//_if success
-			else
-			{
-				waitMessage ("hFtp Server", "Server could not Start");
-				ftpserver = null;
-			}
-		}
-		else											// stop server
-		{
-			try
-			{
-				ftpserver.welcomeSocket.close();			// causes SocketException in server
-				try { Thread.sleep(200); } catch(InterruptedException e) {}	// give it some time to close
-				if (!ftpserver.serverRunning)
-				{
-					waitMessage ("hFtp Server", "Server Stopped");
-					ftpserver = null;
-				}
-				else waitMessage ("hFtp Server", "Server did not Stop");
-			}
-            catch (IOException e)
-			{
-				waitMessage ("hFtp Server", "Problem Stopping");
-			}
-		}//_else
-		Basic.ftpserver = ftpserver;			// update status
-	}//_toggleFTPserver
-
 	void subMessage (int action, int delay, String msg)
 	{
 		if (action==1) msg = "hBasic v" + getString(R.string.version);	// default msg
