@@ -27,7 +27,7 @@ This file is part of BASIC! for Android
 -->
 
 <resources>
-	<string name="version">05.77b</string>
+	<string name="version">05.77</string>
 	<string name="base_version">02.39</string>
 
     <!-- The application name displayed in the Launcher -->

@@ -5,7 +5,7 @@
 **hBasic** is an Android BASIC interpreter forked from [RFO-BASIC!](https://github.com/RFO-BASIC/Basic) v01.91 (originally created by Paul Laughton) and updated by humpty to maintain compatibility with modern Android versions.
 
 * **Project Homepage & Documentation:** [hBasic on Humpty Promotes](https://humpity.github.io/promotes/rfo-basic/hbasic/hbasic.html)
-* **Source Repository:** [hBasic Source Archive](https://github.io)
+* **Source Repository:** [hBasic Source Archive](https://humpity.github.io/promotes/rfo-basic/hbasic/repository/)
 
 ---
 
