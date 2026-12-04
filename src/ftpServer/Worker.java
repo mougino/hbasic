@@ -24,13 +24,15 @@ import java.net.Socket;
  * @author Moritz Stueckler (SID 20414726)
  *
  */
-/* hFTPS	Modified by -humpty
+/* hFTPS	Modified by -humpty and -mougino
  * 		v1.0 Nov 2020 for android hBasic + enhancements
  *      v1.1 Sep 2021 added RNFR, RNTO to rename a path
  *		v1.2 Nov 2021 allow changeable user,password and welcome string
  *		v1.3 Apr 2022 Improved compatibilty.
  *		v1.4 Nov 2023 Force LIST dates to english.
  *		v1.5 (see Server.java)
+ *		v1.6 Dec 2026 Support SIZE, MDTM, NOOP, ALLO, OPTS, absolute STOR/RETR paths,
+ *		              and safe dataSocket cleanup for GVFS/Nautilus (Fix #1).
  */
 
 public class Worker extends Thread
@@ -266,10 +268,25 @@ public class Worker extends Thread
 				handleRmd(args);
 				break;
 
-			default:
-				sendMsgToClient("501 Unknown command");			// or syntax error
-//~				sendMsgToClient("502 Command not implemented.");
+			// Refs #1: Support commands expected by GVFS/Nautilus before/during file transfers
+			case "SIZE":
+				handleSize(args);
 				break;
+
+			case "MDTM":
+				handleMdtm(args);
+				break;
+
+			case "NOOP":
+			case "ALLO":
+			case "OPTS":
+				sendMsgToClient("200 OK");
+				break;
+
+			default:
+				sendMsgToClient("502 Command not implemented."); // Refs #1: RFC 959 code for unsupported commands
+				break;
+
 		}
 	}
 	/**
@@ -305,28 +322,24 @@ public class Worker extends Thread
 	 */
 	private boolean openDataConnectionPassive(int port, String connectMsg)
 	{
-		int timeout = 3000;	// miliseconds - this should be enough for the client to connect
+		int timeout = 10000;	// Refs #1: Increased from 3000ms to 10000ms for GVFS multi-connection handshakes
 		try
 		{
 			dataSocket = new ServerSocket(port);
-			dataSocket.setSoTimeout(timeout);			// don't wait forever. fail if timeout.
+			dataSocket.setSoTimeout(timeout);
 
-//			debugOut (connectMsg);					// tell client we are connecting
-			sendMsgToClient(connectMsg);				// send IP and data port to client.
-														// It seems we must accept immediately
-														// otherwise we might miss the incoming connection
-			dataConnection = dataSocket.accept();		// blocks until timeout
+			sendMsgToClient(connectMsg);
+			dataConnection = dataSocket.accept();
 
 			dataOutWriter = new PrintWriter(dataConnection.getOutputStream(), true);
 			debugOut ("Data connection Passive Mode established on port "+port);
 		}
-		catch (IOException e)							// timeout will be caught here
+		catch (IOException e)
 		{
-//~			debugOut ("Could not create data connection.");
-//~			e.printStackTrace();
-			return false;								// failed
+			closeDataConnection();	// Refs #1: Ensure ServerSocket is closed on accept timeout
+			return false;
 		}
-		return true;									// success
+		return true;
 	}
 	/**
 	 * Connect to client socket for data connection.
@@ -350,26 +363,28 @@ public class Worker extends Thread
 	/**
 	 * Close previously established data connection sockets and streams
 	 */
+	/**
+	 * Close previously established data connection sockets and streams
+	 */
 	private void closeDataConnection()
 	{
-		try
+		// Refs #1: Close each resource independently so dataSocket never leaks on error
+		if (dataOutWriter != null)
 		{
-			dataOutWriter.close();
-			dataConnection.close();
-			if (dataSocket != null)
-			{
-				dataSocket.close();
-			}
-			debugOut ("Data connection was closed");
+			try { dataOutWriter.close(); } catch (Exception ignored) {}
+			dataOutWriter = null;
 		}
-		catch (IOException e)
+		if (dataConnection != null)
 		{
-			debugOut ("Could not close data connection");
-//~			e.printStackTrace();
+			try { dataConnection.close(); } catch (Exception ignored) {}
+			dataConnection = null;
 		}
-		dataOutWriter = null;
-		dataConnection = null;
-		dataSocket = null;
+		if (dataSocket != null)
+		{
+			try { dataSocket.close(); } catch (Exception ignored) {}
+			dataSocket = null;
+		}
+		debugOut ("Data connection was closed");
 	}
 	/**
 	 * Handler for USER command.
@@ -725,6 +740,55 @@ public class Worker extends Thread
 		sendMsgToClient("211 END");
 	}
 	/**
+	 * Refs #1: Resolve absolute (starting with '/') or relative paths against server root.
+	 */
+	private File resolvePath(String path)
+	{
+		if (path.startsWith("/"))
+			return new File(root + path);
+		else
+			return new File(root + currDirectory + path);
+	}
+
+	/**
+	 * Refs #1: Handler for SIZE command (used by GVFS/Nautilus to probe existing files).
+	 */
+	private void handleSize(String file)
+	{
+		if (file == null || file.equals(""))
+		{
+			sendMsgToClient("550 SIZE> Invalid file name");
+			return;
+		}
+		File f = resolvePath(file);
+		if (!f.exists() || !f.isFile())
+		{
+			sendMsgToClient("550 Could not get file size.");
+			return;
+		}
+		sendMsgToClient("213 " + f.length());
+	}
+
+	/**
+	 * Refs #1: Handler for MDTM command (file modification time).
+	 */
+	private void handleMdtm(String file)
+	{
+		if (file == null || file.equals(""))
+		{
+			sendMsgToClient("550 MDTM> Invalid file name");
+			return;
+		}
+		File f = resolvePath(file);
+		if (!f.exists() || !f.isFile())
+		{
+			sendMsgToClient("550 File unavailable.");
+			return;
+		}
+		SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMddHHmmss", Locale.US);
+		sendMsgToClient("213 " + sdf.format(new Date(f.lastModified())));
+	}
+	/**
 	 * Handler for the MKD (make directory) command.
 	 * Creates a new directory on the server.
 	 * @param args Directory name
@@ -1039,7 +1103,7 @@ public class Worker extends Thread
 			return;
 		}
 
-		File f =  new File(root + currDirectory + file);
+		File f = resolvePath(file); // Refs #1: Support full paths (e.g., STOR /rfo-basic/data/file)
 
 		if(!f.exists())
 		{
@@ -1194,7 +1258,7 @@ public class Worker extends Thread
 			return;
 		}
 
-		File f =  new File(root + currDirectory + file);
+		File f = resolvePath(file); // Refs #1: Support full paths (e.g., STOR /rfo-basic/data/file)
 
 //~		if(f.exists())
 //~		{
@@ -1241,6 +1305,7 @@ public class Worker extends Thread
 			//close streams
 			try
 			{
+				fout.flush(); // Refs #1: Flush buffered bytes before closing stream
 				fin.close();
 				fout.close();
 			}
