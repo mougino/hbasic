@@ -1,0 +1,11 @@
+# Gradle
+.gradle/
+build/
+
+# JDK
+.project
+.classpath
+bin/
+
+# Local Android SDK configuration
+local.properties

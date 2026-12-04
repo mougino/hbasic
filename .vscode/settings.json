@@ -1,0 +1,18 @@
+{
+    "java.import.gradle.enabled": false,
+    "java.configuration.runtimes": [
+        {
+            "name": "JavaSE-11",
+            "path": "C:\\Program Files\\Eclipse Adoptium\\jdk-11.0.33.10001-hotspot\\",
+            "default": true
+        }
+    ],
+    "java.project.sourcePaths": [
+        "src",
+        "build/generated/not_namespaced_r_class_sources/debug/r"
+    ],
+    "java.project.referencedLibraries": [
+        "C:\\Android\\Sdk\\platforms\\android-33\\android.jar",
+        "libs/**/*.jar"
+    ]
+}
