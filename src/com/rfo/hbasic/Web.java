@@ -28,10 +28,19 @@ package com.rfo.hbasic;
 
 import static com.rfo.hbasic.Run.EventHolder.*;
 
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
 import java.net.URLDecoder;
+import java.nio.channels.FileChannel;
 import java.util.ArrayList;
+import java.util.Locale;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.apache.http.util.EncodingUtils;
+import com.commonsware.cwac.document.DocumentFileCompat;
 
 import android.annotation.TargetApi;
 import android.app.Activity;
@@ -46,7 +55,9 @@ import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.ParcelFileDescriptor;
 
+import android.net.Uri;
 import android.speech.RecognizerIntent;
 import android.util.Log;
 
@@ -59,6 +70,9 @@ import android.view.WindowInsetsController;
 import android.view.Menu;
 import android.view.MenuItem;
 
+import android.webkit.MimeTypeMap;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
@@ -261,6 +275,7 @@ public class Web extends Activity {
 		webSettings.setDatabaseEnabled(true);
 		webSettings.setDomStorageEnabled(true);
 		webSettings.setAllowFileAccess(true);
+		webSettings.setAllowContentAccess(true);		// Refs #3: Allow content:// URIs for SAF media playback
 		webSettings.setGeolocationEnabled(true);
 		webSettings.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
@@ -403,9 +418,232 @@ public class Web extends Activity {
 	private class MyWebViewClient extends WebViewClient implements DownloadListener{
 		@Override
 		public boolean shouldOverrideUrlLoading(WebView view, String url) {
+			if (url != null && url.startsWith("file:///hbasic.saf/")) {
+				return false; // Refs #3: Allow in-page navigation for virtual SAF pages
+			}
 			addData("LNK", url);
 			view.setDownloadListener(this);
 			return true;
+		}
+
+		// Fix #3: Hook HTMLMediaElement.src & rewrite <video>/<audio>/<source> to native content:// URIs synchronously
+		// so Android's MediaPlayer loads once without black-screen SurfaceView flashes or shouldInterceptRequest() stalls.
+		private void injectSafMediaHook(WebView view, String url) {
+			if (Run.saf_base != null && url != null && url.startsWith("file:///hbasic.saf/")) {
+				String js =
+					"(function(){" +
+					"  if(window.__hbasicSafHooked) return;" +
+					"  window.__hbasicSafHooked=true;" +
+					"  function toSaf(u){" +
+					"    if(!u) return u;" +
+					"    var a=document.createElement('a'); a.href=u;" +
+					"    if(a.href && a.href.indexOf('file:///hbasic.saf/')===0){" +
+					"      var r=Android.resolveSafUri(a.href.substring(18));" +
+					"      if(r) return r;" +
+					"    }" +
+					"    return u;" +
+					"  }" +
+					"  var desc=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');" +
+					"  if(desc && desc.set){" +
+					"    Object.defineProperty(HTMLMediaElement.prototype,'src',{" +
+					"      get:desc.get," +
+					"      set:function(v){ desc.set.call(this,toSaf(v)); }" +
+					"    });" +
+					"  }" +
+					"  var origSetAttr=Element.prototype.setAttribute;" +
+					"  Element.prototype.setAttribute=function(n,v){" +
+					"    if((this instanceof HTMLMediaElement || this.tagName==='SOURCE') && n && n.toLowerCase()==='src'){" +
+					"      v=toSaf(v);" +
+					"    }" +
+					"    return origSetAttr.call(this,n,v);" +
+					"  };" +
+					"  function rewrite(root){" +
+					"    var els=root.querySelectorAll('video,audio,source');" +
+					"    for(var i=0;i<els.length;i++){" +
+					"      var el=els[i],s=el.getAttribute('src');" +
+					"      if(s){" +
+					"        var r=toSaf(s);" +
+					"        if(r!==s){" +
+					"          origSetAttr.call(el,'src',r);" +
+					"          if(el.tagName==='SOURCE' && el.parentElement) el.parentElement.load();" +
+					"        }" +
+					"      }" +
+					"    }" +
+					"  }" +
+					"  if(document.documentElement) rewrite(document);" +
+					"  new MutationObserver(function(ms){" +
+					"    for(var i=0;i<ms.length;i++){" +
+					"      var m=ms[i];" +
+					"      if(m.type==='attributes') rewrite(m.target.parentElement||document);" +
+					"      for(var j=0;j<m.addedNodes.length;j++){" +
+					"        if(m.addedNodes[j].nodeType===1) rewrite(m.addedNodes[j]);" +
+					"      }" +
+					"    }" +
+					"  }).observe(document.documentElement||document,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});" +
+					"})();";
+				view.evaluateJavascript(js, null);
+			}
+		}
+
+		@Override
+		public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+			super.onPageStarted(view, url, favicon);
+			injectSafMediaHook(view, url); // Refs #3
+		}
+
+		@Override
+		public void onPageFinished(WebView view, String url) {
+			super.onPageFinished(view, url);
+			injectSafMediaHook(view, url); // Refs #3
+		}
+
+		// Fix #3: Serve files from Run.saf_base when SAF is active (with O(1) seekable Range support)
+		@Override
+		public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+			Uri uri = request.getUrl();
+			if (uri != null && "file".equalsIgnoreCase(uri.getScheme())
+					&& uri.getPath() != null && uri.getPath().startsWith("/hbasic.saf/")
+					&& Run.saf_base != null) {
+				String relPath = uri.getPath().substring("/hbasic.saf/".length());
+				if (relPath != null) {
+					while (relPath.startsWith("/")) relPath = relPath.substring(1);
+					relPath = Uri.decode(relPath); // Refs #3: Preserve '+' in filenames
+				}
+				if (relPath != null && !relPath.isEmpty()) {
+					String mime = getMimeType(relPath);
+					try {
+						// 1. Try the active SAF directory first (using ParcelFileDescriptor for instant O(1) seeking)
+						DocumentFileCompat doc = SAFtools.FindFile(relPath);
+						if (doc != null && doc.isFile()) {
+							ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(doc.getUri(), "r");
+							if (pfd != null) {
+								long len = pfd.getStatSize();
+								if (len <= 0) len = doc.length();
+								return buildSeekableResponse(request, mime, pfd, len);
+							}
+						}
+						// 2. Fall back to local /sdcard/Android/data/.../rfo-basic/data/ directory
+						File localFile = new File(Basic.getDataPath(relPath));
+						if (localFile.exists() && localFile.isFile()) {
+							ParcelFileDescriptor pfd = ParcelFileDescriptor.open(localFile, ParcelFileDescriptor.MODE_READ_ONLY);
+							return buildSeekableResponse(request, mime, pfd, localFile.length());
+						}
+						// 3. Fall back to bundled APK assets or res/raw resources
+						InputStream assetStream = Basic.getBufferedInputStream(Basic.DATA_DIR, relPath);
+						if (assetStream != null) {
+							return new WebResourceResponse(mime, "UTF-8", assetStream);
+						}
+					} catch (Exception e) {
+						Log.w(LOGTAG, "SAF WebView read error for " + relPath + ": " + e);
+					}
+					Log.w(LOGTAG, "SAF WebView file not found: " + relPath);
+				}
+				return new WebResourceResponse(
+					"text/plain", "UTF-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0])
+				);
+			}
+			return super.shouldInterceptRequest(view, request);
+		}
+
+		// Refs #3: Uncapped O(1) FileChannel seek + HTTP 206 Partial Content
+		private WebResourceResponse buildSeekableResponse(WebResourceRequest request, String mime,
+		                                                  final ParcelFileDescriptor pfd, long totalLen) throws Exception {
+			Map<String, String> headers = new HashMap<String, String>();
+			headers.put("Accept-Ranges", "bytes");
+
+			String rangeHeader = null;
+			if (request.getRequestHeaders() != null) {
+				rangeHeader = request.getRequestHeaders().get("Range");
+				if (rangeHeader == null) rangeHeader = request.getRequestHeaders().get("range");
+			}
+
+			long start = 0;
+			long end = (totalLen > 0) ? (totalLen - 1) : -1;
+			boolean isRange = (rangeHeader != null && rangeHeader.startsWith("bytes=") && totalLen > 0);
+
+			if (isRange) {
+				String[] parts = rangeHeader.substring(6).split("-", 2);
+				start = parts[0].isEmpty() ? 0 : Long.parseLong(parts[0]);
+				if (parts.length > 1 && !parts[1].isEmpty()) {
+					end = Long.parseLong(parts[1]);
+				} else {
+					end = totalLen - 1;
+				}
+				if (end >= totalLen) end = totalLen - 1;
+				if (start > end || start >= totalLen) {
+					pfd.close();
+					headers.put("Content-Range", "bytes */" + totalLen);
+					return new WebResourceResponse(mime, "UTF-8", 416, "Requested Range Not Satisfiable", headers, new ByteArrayInputStream(new byte[0]));
+				}
+			}
+
+			final FileInputStream rawFis = new FileInputStream(pfd.getFileDescriptor());
+			if (start > 0) {
+				rawFis.getChannel().position(start); // Instant O(1) kernel lseek
+			}
+
+			final long bytesToRead = (totalLen > 0) ? (end - start + 1) : -1;
+			InputStream stream = new InputStream() {
+				long remaining = bytesToRead;
+				boolean closed = false;
+
+				private void closeResources() {
+					if (!closed) {
+						closed = true;
+						try { rawFis.close(); } catch (Exception ignored) {}
+						try { pfd.close(); } catch (Exception ignored) {}
+					}
+				}
+
+				@Override
+				public int read() throws java.io.IOException {
+					if (remaining == 0) {
+						closeResources();
+						return -1;
+					}
+					int b = rawFis.read();
+					if (b == -1) {
+						closeResources();
+					} else if (remaining > 0) {
+						remaining--;
+						if (remaining == 0) closeResources();
+					}
+					return b;
+				}
+
+				@Override
+				public int read(byte[] b, int off, int len) throws java.io.IOException {
+					if (remaining == 0) {
+						closeResources();
+						return -1;
+					}
+					int toRead = (remaining > 0) ? (int) Math.min(len, remaining) : len;
+					int n = rawFis.read(b, off, toRead);
+					if (n <= 0) {
+						closeResources();
+					} else if (remaining > 0) {
+						remaining -= n;
+						if (remaining == 0) closeResources();
+					}
+					return n;
+				}
+
+				@Override
+				public void close() throws java.io.IOException {
+					closeResources();
+				}
+			};
+
+			if (isRange) {
+				headers.put("Content-Range", "bytes " + start + "-" + end + "/" + totalLen);
+				headers.put("Content-Length", String.valueOf(bytesToRead));
+				return new WebResourceResponse(mime, "UTF-8", 206, "Partial Content", headers, stream);
+			}
+
+			if (totalLen > 0) {
+				headers.put("Content-Length", String.valueOf(totalLen));
+			}
+			return new WebResourceResponse(mime, "UTF-8", 200, "OK", headers, stream);
 		}
 
 		public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
@@ -440,6 +678,39 @@ public class Web extends Activity {
 		public void onDownloadStart (String url, String agent, String disposition,
 										String mimetype, long size) {
 			addData("DNL", url);
+		}
+
+		private String getMimeType(String path) {
+			String ext = "";
+			int dot = path.lastIndexOf('.');
+			if (dot >= 0 && dot < path.length() - 1) {
+				ext = path.substring(dot + 1).toLowerCase(Locale.US);
+			}
+			switch (ext) {
+				case "html":
+				case "htm":  return "text/html";
+				case "css":  return "text/css";
+				case "js":
+				case "mjs":  return "application/javascript";
+				case "json": return "application/json";
+				case "svg":  return "image/svg+xml";
+				case "png":  return "image/png";
+				case "jpg":
+				case "jpeg": return "image/jpeg";
+				case "gif":  return "image/gif";
+				case "webp": return "image/webp";
+				case "mp3":  return "audio/mpeg";
+				case "wav":  return "audio/wav";
+				case "ogg":  return "audio/ogg";
+				case "mp4":  return "video/mp4";
+				case "webm": return "video/webm";
+				case "woff": return "font/woff";
+				case "woff2":return "font/woff2";
+				case "ttf":  return "font/ttf";
+				default:
+					String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+					return (mime != null) ? mime : "application/octet-stream";
+			}
 		}
 	}
 
@@ -526,6 +797,23 @@ public class Web extends Activity {
 				while (!Run.sttDone) Thread.yield();
 			}
 			addData("DAT", data);
+		}
+
+		// Fix #3: JS can ask Java for the real content:// URI of any relative media path
+		@JavascriptInterface
+		public String resolveSafUri(String relPath) {
+			if (Run.saf_base == null || relPath == null) return "";
+			try {
+				while (relPath.startsWith("/")) relPath = relPath.substring(1);
+				relPath = Uri.decode(relPath); // Refs #3: Preserve '+' in filenames
+				DocumentFileCompat doc = SAFtools.FindFile(relPath);
+				if (doc != null && doc.isFile()) {
+					return doc.getUri().toString();
+				}
+			} catch (Exception e) {
+				Log.w(LOGTAG, "resolveSafUri error: " + e);
+			}
+			return "";
 		}
 	}
 

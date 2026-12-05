@@ -24287,7 +24287,15 @@ private boolean executeFILE_SAF_DELETE()	// -humpty 0270 delete a file (saf vers
 		return true;
 	}//_execute_html_open
 
-	private String getURL(String path) {					// build a URL for a file or directory in the file system or assets
+	private String getURL(String path) {					// build a URL for a file or directory in the file system, SAF, or assets
+		// Fix #3: When a SAF working directory is active (FILE.SAF.GRANT / FILE.SAF.SET),
+		// serve HTML and relative assets through the virtual SAF path (works in both Editor and user APKs).
+		if (saf_base != null) {
+			String rel = (path == null) ? "" : path;
+			while (rel.startsWith("/")) rel = rel.substring(1);
+			return "file:///hbasic.saf/" + rel;
+		}
+
 		String urlPath = Basic.getDataPath(path);			// if path is null, get full path of default data directory
 															// if non-null, get full path of a file in the data directory
 		if (!new File(urlPath).exists() && Basic.isAPK) {	// if file or dir does not exist in file system, and this is an APK
@@ -24331,9 +24339,8 @@ private boolean executeFILE_SAF_DELETE()	// -humpty 0270 delete a file (saf vers
 
 	private boolean execute_html_load_string() {			// Load an html string
 		if (!getStringArg() || !checkEOL()) return false;
-		String baseURL = getURL(null) + File.separatorChar;	// baseURL is default data directory in file system or assets.
-															// If directory does not exist in either file system or assets,
-															// path points to non-existent file system directory.
+		String baseURL = getURL(null);
+		if (!baseURL.endsWith("/")) baseURL += File.separatorChar; // Refs #3: Avoid trailing '//' on file:///hbasic.saf/
 		String[] data = { baseURL, StringConstant };
 		sendMessage(MESSAGE_LOAD_STRING, data);
 
