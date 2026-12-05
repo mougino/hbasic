@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.graphics.BitmapFactory;
 
 import com.rfo.hbasic.Basic;
 import com.rfo.hbasic.R;
@@ -312,7 +313,8 @@ public class FtpController extends Service
 
 		Notification.Action action = new Notification.Action.Builder(0, actionLabel, pendingAction).build();
 
-		return builder.setSmallIcon(R.mipmap.icon)
+		return builder.setSmallIcon(R.drawable.ic_stat_ftp) // Fix #5: Alpha-only silhouette avoids white square
+		              .setLargeIcon(BitmapFactory.decodeResource(getResources(), R.mipmap.icon)) // Refs #5: Full-color hBasic icon in shade
 		              .setContentTitle(title)
 		              .setContentText(body)
 		              .setStyle(new Notification.BigTextStyle().bigText(body))
