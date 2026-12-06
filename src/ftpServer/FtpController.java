@@ -307,6 +307,20 @@ public class FtpController extends Service
 			? PendingIntent.getForegroundService(this, 0, actionIntent, flags)
 			: PendingIntent.getService(this, 0, actionIntent, flags);
 
+		// Refs #9 (https://github.com/mougino/hbasic/issues/9):
+		// Tap notification body to resume hBasic without restarting the task
+		Intent launchIntent = getPackageManager().getLaunchIntentForPackage(getPackageName());
+		if (launchIntent == null)
+		{
+			launchIntent = new Intent(this, Basic.class);
+		}
+		launchIntent.setPackage(null);
+		launchIntent.setAction(Intent.ACTION_MAIN);
+		launchIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+		launchIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+
+		PendingIntent contentIntent = PendingIntent.getActivity(this, 1, launchIntent, flags);
+
 		Notification.Builder builder = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
 			? new Notification.Builder(this, CHANNEL_ID)
 			: new Notification.Builder(this);
@@ -318,6 +332,7 @@ public class FtpController extends Service
 		              .setContentTitle(title)
 		              .setContentText(body)
 		              .setStyle(new Notification.BigTextStyle().bigText(body))
+		              .setContentIntent(contentIntent) // Refs #9 (https://github.com/mougino/hbasic/issues/9): Bring hBasic to front on tap
 		              .setOngoing(ongoing)
 		              .setOnlyAlertOnce(true)
 		              .addAction(action)

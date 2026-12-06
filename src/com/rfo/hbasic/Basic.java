@@ -397,6 +397,24 @@ public class Basic extends Activity {
 
 	public void onCreate2(Bundle savedInstanceState)	// -humpty : Permissions Done. Continue as normal..
 	{
+		// Refs #9 (https://github.com):
+		// If brought back to front while Run is already alive in this process,
+		// do not wipe mContextMgr or Basic.lines
+		if (!isAPK && mContextMgr != null)
+		{
+			Intent myIntent = getIntent();
+			String shortcutFile = myIntent.getStringExtra(LauncherShortcuts.EXTRA_LS_FILENAME);
+			boolean hasData = (myIntent.getData() != null);
+			if ((shortcutFile == null || shortcutFile.isEmpty()) && !hasData)
+			{
+				if (mContextMgr.getContext(ContextManager.ACTIVITY_RUN) != null)
+				{
+					finish();
+					return;
+				}
+			}
+		}
+
 		initVars();
 		Settings.setDefaultValues(this, isAPK);	// if isAPK, force to default settings
 
