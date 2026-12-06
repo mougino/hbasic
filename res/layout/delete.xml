@@ -1,14 +1,134 @@
 <?xml version="1.0" encoding="utf-8"?>
-
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-	android:orientation="vertical"
-	android:layout_width="match_parent"
-	android:layout_height="match_parent"
-	android:fitsSystemWindows="true"
->
-	<ListView xmlns:android="http://schemas.android.com/apk/res/android"
-		android:id="@+id/deleteFile"
+	<!-- Refs #8 (https://github.com): Mini file browser layout -->
+	<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+		android:orientation="vertical"
 		android:layout_width="match_parent"
 		android:layout_height="match_parent"
+		android:fitsSystemWindows="true"
+	>
+	<!-- Header Bar -->
+	<LinearLayout
+		android:id="@+id/filesHeader"
+		android:orientation="horizontal"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:gravity="center_vertical"
+		android:paddingLeft="8dp"
+		android:paddingRight="12dp"
+		android:paddingTop="8dp"
+		android:paddingBottom="8dp"
+		android:background="#222222"
+	>
+		<Button
+			android:id="@+id/btnFilesBack"
+			android:layout_width="wrap_content"
+			android:layout_height="38dp"
+			android:text="← Back"
+			android:textColor="#FFFFFF"
+			android:textSize="14sp"
+			android:paddingLeft="10dp"
+			android:paddingRight="10dp"
+			android:background="#3A3A3A"
+		/>
+
+		<LinearLayout
+			android:orientation="vertical"
+			android:layout_width="0dp"
+			android:layout_height="wrap_content"
+			android:layout_weight="1"
+			android:paddingLeft="12dp"
+		>
+			<TextView
+				android:id="@+id/tvFilesTitle"
+				android:layout_width="wrap_content"
+				android:layout_height="wrap_content"
+				android:text="@string/delete_name"
+				android:textColor="#FFFFFF"
+				android:textSize="18sp"
+				android:textStyle="bold"
+			/>
+			<TextView
+				android:id="@+id/tvFilesPath"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:text="rfo-basic"
+				android:textColor="#CCCCCC"
+				android:textSize="12sp"
+				android:singleLine="true"
+				android:ellipsize="start"
+			/>
+		</LinearLayout>
+	</LinearLayout>
+
+	<View
+		android:layout_width="match_parent"
+		android:layout_height="1dp"
+		android:background="#555555"
 	/>
+
+	<!-- Directory & File List -->
+	<ListView
+		android:id="@+id/deleteFile"
+		android:layout_width="match_parent"
+		android:layout_height="0dp"
+		android:layout_weight="1"
+	/>
+
+	<!-- Contextual Bottom Action Bar (hidden until long-press selection) -->
+	<LinearLayout
+		android:id="@+id/filesActionBar"
+		android:orientation="horizontal"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:visibility="gone"
+		android:padding="6dp"
+		android:background="#222222"
+	>
+		<Button
+			android:id="@+id/btnFileCopy"
+			android:layout_width="0dp"
+			android:layout_height="42dp"
+			android:layout_weight="1"
+			android:layout_marginRight="4dp"
+			android:text="Copy"
+			android:textColor="#FFFFFF"
+			android:textSize="13sp"
+			android:background="#3A3A3A"
+		/>
+
+		<Button
+			android:id="@+id/btnFileCut"
+			android:layout_width="0dp"
+			android:layout_height="42dp"
+			android:layout_weight="1"
+			android:layout_marginRight="4dp"
+			android:text="Cut"
+			android:textColor="#FFFFFF"
+			android:textSize="13sp"
+			android:background="#3A3A3A"
+		/>
+
+		<Button
+			android:id="@+id/btnFileRename"
+			android:layout_width="0dp"
+			android:layout_height="42dp"
+			android:layout_weight="1"
+			android:layout_marginRight="4dp"
+			android:text="Rename"
+			android:textColor="#FFFFFF"
+			android:textSize="13sp"
+			android:background="#3A3A3A"
+		/>
+
+		<Button
+			android:id="@+id/btnFileDelete"
+			android:layout_width="0dp"
+			android:layout_height="42dp"
+			android:layout_weight="1"
+			android:text="Delete"
+			android:textColor="#FF8A80"
+			android:textSize="13sp"
+			android:background="#3A3A3A"
+		/>
+	</LinearLayout>
 </LinearLayout>
