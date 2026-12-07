@@ -51,6 +51,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.text.Editable;
 import android.text.InputFilter;
 import android.text.Layout;
 import android.text.InputType;
@@ -102,6 +103,8 @@ public class Editor extends Activity {
 	public static final String GO_UP = "..";			// "file name" that means move up the directory tree (toward root)
 
 	private static final int LOAD_FILE_INTENT = 1;
+	// Ref: https://github.com/mougino/hbasic/issues/12 - Request code for launching Help (Commands) to insert selected command
+	private static final int HELP_INTENT = 2;
 
 	public static LinedEditText mText;					// The Editors display text buffers
 	public static String DisplayText = "REM Start of BASIC! Program\n";
@@ -510,6 +513,23 @@ public class Editor extends Activity {
 		if (requestCode == LOAD_FILE_INTENT) {
 			if (resultCode == RESULT_OK) { Run(); }		// user loaded a program; run it
 		}
+		// Ref: https://github.com/mougino/hbasic/issues/12 - Insert selected command directly into Editor at cursor/selection
+		if (requestCode == HELP_INTENT) {
+			if (resultCode == RESULT_OK && data != null) {
+				String command = data.getStringExtra(Help.EXTRA_COMMAND);
+				if (command != null && mText != null) {
+					int start = Math.max(mText.getSelectionStart(), 0);
+					int end = Math.max(mText.getSelectionEnd(), 0);
+					int min = Math.min(start, end);
+					int max = Math.max(start, end);
+					Editable editable = mText.getText();
+					editable.replace(min, max, command);
+					mText.setSelection(min + command.length());
+					mText.setCursorVisible(true);
+					mText.requestFocus();
+				}
+			}
+		}
 	}
 
 /*
@@ -664,7 +684,8 @@ public class Editor extends Activity {
 				return true;
 
 			case R.id.help:									// COMMANDS
-				startActivity(new Intent(this, Help.class));	// Start the Help activity
+				// Ref: https://github.com/mougino/hbasic/issues/12 - Start Help for result to directly insert selected command
+				startActivityForResult(new Intent(this, Help.class), HELP_INTENT);
 				return true;
 
 			case R.id.about:								// ABOUT

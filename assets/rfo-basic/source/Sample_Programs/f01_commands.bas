@@ -4,7 +4,7 @@
  Press Menu-About- to find this manual.
  Alpha key goes to commands that start with that letter. 
   (Does not work on all devices.)
- Tap a command's line. The command will be loaded into the clip board. It can then be pasted into the Editor.
+ Tap a command's line. The command will be pasted into the Editor.
 *
 ! - Single Line Comment, 52
 !! - Block Comment, 52

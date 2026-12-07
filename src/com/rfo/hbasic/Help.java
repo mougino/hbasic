@@ -38,8 +38,7 @@ import com.rfo.hbasic.Basic.TextStyle;
 import android.app.Activity;
 import android.content.res.Configuration;
 import android.content.Context;
-import android.content.ClipboardManager;
-import android.content.ClipData;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Build;
@@ -57,6 +56,9 @@ import android.widget.ListView;
 
 public class Help extends Activity
 {
+	// Ref: https://github.com/mougino/hbasic/issues/12 - Intent extra key to return selected command to Editor
+	public static final String EXTRA_COMMAND = "com.rfo.hbasic.command";
+
 	private ListView lv;
 	private Basic.mOutputArray<String> output = new Basic.mOutputArray<String>();
 	private static final String Chars = "abcdefghijklmnopqrstuvwxyz";
@@ -108,10 +110,10 @@ public class Help extends Activity
 				int index = command.lastIndexOf (",");			// trim off the page number
 				if (index >= 0) command = command.substring(0, index);
 
-				ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-//				clipboard.setText(command);						// Put the user expression into the clipboard
-				ClipData clip = ClipData.newPlainText("clipboard", command);
-				clipboard.setPrimaryClip(clip);
+				// Ref: https://github.com/mougino/hbasic/issues/12 - Return selected command directly to Editor instead of copying to clipboard
+				Intent resultIntent = new Intent();
+				resultIntent.putExtra(EXTRA_COMMAND, command);
+				setResult(RESULT_OK, resultIntent);
 				finish();										// Exit back to Editor
 			}
 		});
