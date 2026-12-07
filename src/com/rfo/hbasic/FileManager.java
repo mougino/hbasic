@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.Locale;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -56,6 +57,14 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import android.content.ClipData;
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+import android.view.MenuItem;
+import android.widget.PopupMenu;
+
 import static com.rfo.hbasic.Editor.GO_UP;
 import static com.rfo.hbasic.Editor.addDirMark;
 import static com.rfo.hbasic.Editor.getDisplayPath;
@@ -64,12 +73,18 @@ import static com.rfo.hbasic.Editor.isMarkedDir;
 import static com.rfo.hbasic.Editor.stripDirMark;
 
 /**
- * Refs #8 (https://github.com):
+ * Refs #8 (https://github.com/mougino/hbasic/issues/8):
  * Basic file browser supporting navigation, multi-select (long-press),
  * Copy, Cut, Paste, single-item Rename, and Delete with confirmation.
+ * Refs #10 (https://github.com/mougino/hbasic/issues/10):
+ * Added header overflow menu for creating folders and importing files via SAF.
  */
 public class FileManager extends Activity {
-	private static final String LOGTAG = "FilesBrowser";
+	private static final String LOGTAG = "FilesManager";
+	// Refs #10 (https://github.com/mougino/hbasic/issues/10)
+	private static final int REQ_IMPORT_FILES = 1001;
+	private static final int MENU_NEW_FOLDER = 1;
+	private static final int MENU_IMPORT_FILES = 2;
 
 	private enum ClipboardMode {
 		NONE, COPY, CUT
@@ -96,6 +111,9 @@ public class FileManager extends Activity {
 	private Button mBtnRename;
 	private Button mBtnDelete;
 
+	// Refs #10 (https://github.com/mougino/hbasic/issues/10)
+	private Button mBtnMore;
+
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
@@ -117,6 +135,14 @@ public class FileManager extends Activity {
 		mBtnCut = (Button) findViewById(R.id.btnFileCut);
 		mBtnRename = (Button) findViewById(R.id.btnFileRename);
 		mBtnDelete = (Button) findViewById(R.id.btnFileDelete);
+		// Refs #10 (https://github.com/mougino/hbasic/issues/10)
+		mBtnMore = (Button) findViewById(R.id.btnFilesMore);
+		mBtnMore.setOnClickListener(new View.OnClickListener() {
+			@Override
+			public void onClick(View v) {
+				showMoreMenu(v);
+			}
+		});
 
 		mAdapter = new Basic.ColoredTextAdapter(this, FL, Basic.defaultTextStyle);
 
@@ -477,7 +503,7 @@ public class FileManager extends Activity {
 		Toast_Now(verb + count + " item(s)");
 	}
 
-	// Refs #8 (https://github.com):
+	// Refs #8 (https://github.com/mougino/hbasic/issues/8):
 	// Auto-number duplicates as "name (1).ext", "name (2).ext", etc. (or "folder
 	// (1)" for directories)
 	private File makeUniqueCopyTarget(File dir, File src) {
@@ -581,7 +607,9 @@ public class FileManager extends Activity {
 			}
 		}
 		for (String f : files) {
-			FL.add(f);
+			// Refs #10 (https://github.com): Show human-readable file size
+			File fileObj = new File(mDirPath, f);
+			FL.add(f + " (" + formatFileSize(fileObj.length()) + ")");
 			mRawNames.add(f);
 			if (mSelectedNames.contains(f)) {
 				FL.styLists.get(FL.size() - 1).selected = true;
@@ -596,6 +624,23 @@ public class FileManager extends Activity {
 			mAdapter.notifyDataSetChanged();
 		}
 		updateActionBar();
+	}
+
+	// Refs #10 (https://github.com): Format byte count as B / KB / MB / GB
+	private String formatFileSize(long bytes) {
+		if (bytes < 1024) {
+			return bytes + " B";
+		}
+		double kb = bytes / 1024.0;
+		if (kb < 1024) {
+			return String.format(Locale.US, "%.1f KB", kb);
+		}
+		double mb = kb / 1024.0;
+		if (mb < 1024) {
+			return String.format(Locale.US, "%.1f MB", mb);
+		}
+		double gb = mb / 1024.0;
+		return String.format(Locale.US, "%.1f GB", gb);
 	}
 
 	private void clearListSelectionHighlights() {
@@ -653,5 +698,183 @@ public class FileManager extends Activity {
 	private void Toast_Now(String msg) {
 		Toast_Kill();
 		mToast = Basic.toaster(this, msg);
+	}
+
+	// Refs #10 (https://github.com/mougino/hbasic/issues/10):
+	// Overflow menu with "Create new folder" and "Import files here"
+	private void showMoreMenu(View anchor) {
+		PopupMenu popup = new PopupMenu(this, anchor);
+		popup.getMenu().add(0, MENU_NEW_FOLDER, 0, "Create new folder");
+		popup.getMenu().add(0, MENU_IMPORT_FILES, 1, "Import files here");
+		popup.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
+			@Override
+			public boolean onMenuItemClick(MenuItem item) {
+				switch (item.getItemId()) {
+					case MENU_NEW_FOLDER:
+						promptNewFolder();
+						return true;
+					case MENU_IMPORT_FILES:
+						launchFileImporter();
+						return true;
+					default:
+						return false;
+				}
+			}
+		});
+		popup.show();
+	}
+
+	// Refs #10 (https://github.com/mougino/hbasic/issues/10): Create a subfolder in mDirPath
+	private void promptNewFolder() {
+		final AlertDialog.Builder alert = new AlertDialog.Builder(this);
+		final EditText input = new EditText(this);
+		input.setHint("Folder name");
+		input.setInputType(InputType.TYPE_CLASS_TEXT);
+		alert.setTitle("Create new folder");
+		alert.setView(input);
+		alert.setCancelable(true);
+		alert.setPositiveButton("Create", new DialogInterface.OnClickListener() {
+			@Override
+			public void onClick(DialogInterface dialog, int which) {
+				String folderName = input.getText().toString().trim();
+				if (folderName.isEmpty() || folderName.contains("/") || folderName.equals(".") || folderName.equals("..")) {
+					Toast_Now("Invalid folder name");
+					return;
+				}
+				File newDir = new File(mDirPath, folderName);
+				if (newDir.exists()) {
+					Toast_Now("Already exists");
+					return;
+				}
+				if (newDir.mkdirs()) {
+					updateList();
+					Toast_Now("Created " + folderName);
+				} else {
+					Toast_Now("Failed to create folder");
+				}
+			}
+		});
+		alert.setNegativeButton("Cancel", new DialogInterface.OnClickListener() {
+			@Override
+			public void onClick(DialogInterface dialog, int which) {
+				dialog.cancel();
+			}
+		});
+		alert.show();
+	}
+
+	// Refs #10 (https://github.com/mougino/hbasic/issues/10):
+	// Launch system document picker with multi-select (no storage permissions required)
+	private void launchFileImporter() {
+		Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+		intent.addCategory(Intent.CATEGORY_OPENABLE);
+		intent.setType("*/*");
+		intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+		try {
+			startActivityForResult(intent, REQ_IMPORT_FILES);
+		} catch (Exception e) {
+			Toast_Now("No file picker available");
+		}
+	}
+
+	// Refs #10 (https://github.com/mougino/hbasic/issues/10): Handle selected URIs from document picker
+	@Override
+	protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+		super.onActivityResult(requestCode, resultCode, data);
+		if (requestCode != REQ_IMPORT_FILES || resultCode != RESULT_OK || data == null) {
+			return;
+		}
+
+		ArrayList<Uri> uris = new ArrayList<Uri>();
+		ClipData clipData = data.getClipData();
+		if (clipData != null) {
+			for (int i = 0; i < clipData.getItemCount(); i++) {
+				Uri uri = clipData.getItemAt(i).getUri();
+				if (uri != null) {
+					uris.add(uri);
+				}
+			}
+		} else if (data.getData() != null) {
+			uris.add(data.getData());
+		}
+
+		if (uris.isEmpty()) {
+			return;
+		}
+
+		int imported = 0;
+		File destDir = new File(mDirPath);
+		for (Uri uri : uris) {
+			if (importSingleUri(uri, destDir)) {
+				imported++;
+			}
+		}
+
+		updateList();
+		Toast_Now("Imported " + imported + " item(s)");
+	}
+
+	// Refs #10 (https://github.com/mougino/hbasic/issues/10):
+	// Stream URI content into current directory, auto-numbering conflicts via makeUniqueCopyTarget
+	private boolean importSingleUri(Uri uri, File destDir) {
+		String fileName = queryDisplayName(uri);
+		if (fileName == null || fileName.trim().isEmpty()) {
+			fileName = "imported_file";
+		}
+		fileName = new File(fileName).getName();
+
+		File dst = new File(destDir, fileName);
+		if (dst.exists()) {
+			dst = makeUniqueCopyTarget(destDir, dst);
+		}
+
+		InputStream in = null;
+		OutputStream out = null;
+		try {
+			in = getContentResolver().openInputStream(uri);
+			if (in == null) {
+				return false;
+			}
+			out = new FileOutputStream(dst);
+			byte[] buf = new byte[8192];
+			int len;
+			while ((len = in.read(buf)) > 0) {
+				out.write(buf, 0, len);
+			}
+			return true;
+		} catch (IOException e) {
+			if (dst.exists()) {
+				dst.delete();
+			}
+			return false;
+		} finally {
+			Basic.closeStreams(in, out);
+		}
+	}
+
+	// Refs #10 (https://github.com/mougino/hbasic/issues/10): Resolve original filename from content URI
+	private String queryDisplayName(Uri uri) {
+		String result = null;
+		if ("content".equals(uri.getScheme())) {
+			Cursor cursor = null;
+			try {
+				cursor = getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null);
+				if (cursor != null && cursor.moveToFirst()) {
+					int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+					if (idx >= 0) {
+						result = cursor.getString(idx);
+					}
+				}
+			} catch (Exception ignored) {
+			} finally {
+				if (cursor != null) {
+					cursor.close();
+				}
+			}
+		}
+		if (result == null) {
+			result = uri.getLastPathSegment();
+		}
+		return result;
 	}
 }
