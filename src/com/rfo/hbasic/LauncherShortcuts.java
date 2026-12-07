@@ -27,6 +27,11 @@ This file is part of BASIC! for Android
 package com.rfo.hbasic;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
 
 import android.R.drawable;
 import android.app.Activity;
@@ -68,6 +73,9 @@ public class LauncherShortcuts extends Activity {
 	private EditText theText1;
 	private EditText theText2;
 	private EditText theText3;
+	// Ref: https://github.com/mougino/hbasic/issues/11 - Browse buttons for program and icon selection
+	private Button browseProgButton;
+	private Button browseIconButton;
 	private Button okButton;
 	private Button cancelButton;
 
@@ -96,6 +104,9 @@ public class LauncherShortcuts extends Activity {
 			return;
 		}
 
+		// Ref: https://github.com/mougino/hbasic/issues/11 - Ensure Basic paths are initialized early so file pickers work
+		ensureBasicPathsInitialized();
+
 		// Set up the form. The form layout is in res.layout.get_sc_parms.xml
 		// and res.layout-land.get_sc_parms.xml
 		// The OS will choose which layout to use depending upon the
@@ -107,6 +118,30 @@ public class LauncherShortcuts extends Activity {
 		theText1 = (EditText) findViewById(R.id.the_text1);		// field for BASIC! program file name
 		theText2 = (EditText) findViewById(R.id.the_text2);		// field for icon file name
 		theText3 = (EditText) findViewById(R.id.the_text3);		// field for launcher shortcut name
+
+		// Ref: https://github.com/mougino/hbasic/issues/11 - Disable manual input on Program and Icon fields
+		theText1.setEnabled(false);
+		theText1.setFocusable(false);
+		theText2.setEnabled(false);
+		theText2.setFocusable(false);
+
+		// Ref: https://github.com/mougino/hbasic/issues/11 - Wire up [...] browse buttons
+		browseProgButton = (Button) findViewById(R.id.browse_prog_button);
+		browseIconButton = (Button) findViewById(R.id.browse_icon_button);
+
+		browseProgButton.setOnClickListener(new OnClickListener() {
+			public void onClick(View v) {
+				File rootDir = new File(Basic.getSourcePath(""));
+				showFilePicker(rootDir, rootDir, new String[]{".bas"}, true);
+			}
+		});
+
+		browseIconButton.setOnClickListener(new OnClickListener() {
+			public void onClick(View v) {
+				File rootDir = new File(Basic.getDataPath(""));
+				showFilePicker(rootDir, rootDir, new String[]{".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"}, false);
+			}
+		});
 
 		okButton = (Button) findViewById(R.id.ok_button);
 		cancelButton = (Button) findViewById(R.id.cancel_button);
@@ -129,14 +164,8 @@ public class LauncherShortcuts extends Activity {
 
 	}
 
-//		 Do not allow exiting the form by BACK key press
-//		 The dialog has a Cancel key for that purpose
-//	-humpty: Actually, we will allow BACK key to finish by default.
-
-	private void handleOK() {
-
-		// The user has pressed OK
-
+	// Ref: https://github.com/mougino/hbasic/issues/11 - Extracted path initialization so it can be reused by file pickers and handleOK
+	private void ensureBasicPathsInitialized() {
 		String base = Basic.getFilePath();
 		if ((base == null) || base.equals("")) {				// If BASIC! has not been run in a while,
 																// then filePath will be an empty string.
@@ -154,6 +183,120 @@ public class LauncherShortcuts extends Activity {
 			Basic.AppPath = getResources().getString(R.string.app_path);
 			Basic.filePath = new File(basePath, Basic.AppPath).getPath();
 		}
+	}
+
+	// Ref: https://github.com/mougino/hbasic/issues/11 - Folder-browsing file picker for .bas programs and icon images
+	private void showFilePicker(final File rootDir, final File currentDir, final String[] allowedExts, final boolean isProgramPicker) {
+		ensureBasicPathsInitialized();
+
+		if (currentDir == null || !currentDir.exists() || !currentDir.isDirectory()) {
+			new AlertDialog.Builder(this)
+				.setTitle("Error")
+				.setMessage("Directory not found: " + (currentDir != null ? currentDir.getAbsolutePath() : ""))
+				.setPositiveButton(R.string.ok_button_label, null)
+				.show();
+			return;
+		}
+
+		final List<File> entries = new ArrayList<File>();
+		final List<String> labels = new ArrayList<String>();
+
+		// Allow navigating up if inside a subdirectory of rootDir
+		boolean hasParent = !currentDir.equals(rootDir) && currentDir.getParentFile() != null;
+		if (hasParent) {
+			entries.add(currentDir.getParentFile());
+			labels.add(".. (Parent folder)");
+		}
+
+		File[] rawFiles = currentDir.listFiles();
+		if (rawFiles != null) {
+			Arrays.sort(rawFiles, new Comparator<File>() {
+				@Override
+				public int compare(File f1, File f2) {
+					if (f1.isDirectory() && !f2.isDirectory()) return -1;
+					if (!f1.isDirectory() && f2.isDirectory()) return 1;
+					return f1.getName().compareToIgnoreCase(f2.getName());
+				}
+			});
+
+			for (File f : rawFiles) {
+				if (f.isDirectory()) {
+					entries.add(f);
+					labels.add("[" + f.getName() + "/]");
+				} else if (hasAllowedExtension(f.getName(), allowedExts)) {
+					entries.add(f);
+					labels.add(f.getName());
+				}
+			}
+		}
+
+		// Build relative header path for context
+		String relHeader = getRelativePath(rootDir, currentDir);
+		String title = (isProgramPicker ? "Select Program" : "Select Icon")
+				+ (relHeader.isEmpty() ? "" : " (/" + relHeader + ")");
+
+		new AlertDialog.Builder(this)
+			.setTitle(title)
+			.setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
+				@Override
+				public void onClick(DialogInterface dialog, int which) {
+					File selected = entries.get(which);
+					if (selected.isDirectory()) {
+						// Recurse into selected directory or parent directory
+						showFilePicker(rootDir, selected, allowedExts, isProgramPicker);
+					} else {
+						String relPath = getRelativePath(rootDir, selected);
+						if (isProgramPicker) {
+							theText1.setText(relPath);
+							// Ref: https://github.com/mougino/hbasic/issues/11 - Copy .bas filename without extension into Shortcut Name
+							String fileName = selected.getName();
+							int dotIdx = fileName.lastIndexOf('.');
+							String nameWithoutExt = (dotIdx > 0) ? fileName.substring(0, dotIdx) : fileName;
+							theText3.setText(nameWithoutExt);
+						} else {
+							theText2.setText(relPath);
+						}
+					}
+				}
+			})
+			.setNegativeButton(R.string.cancel_button_label, null)
+			.show();
+	}
+
+	// Ref: https://github.com/mougino/hbasic/issues/11 - Helper to validate file extensions case-insensitively
+	private boolean hasAllowedExtension(String fileName, String[] allowedExts) {
+		String lower = fileName.toLowerCase(Locale.ROOT);
+		for (String ext : allowedExts) {
+			if (lower.endsWith(ext)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// Ref: https://github.com/mougino/hbasic/issues/11 - Helper to get path relative to source/ or data/ root
+	private String getRelativePath(File rootDir, File target) {
+		String rootPath = rootDir.getAbsolutePath();
+		String targetPath = target.getAbsolutePath();
+		if (targetPath.equals(rootPath)) {
+			return "";
+		}
+		if (targetPath.startsWith(rootPath + File.separator)) {
+			return targetPath.substring(rootPath.length() + 1);
+		}
+		return target.getName();
+	}
+
+//		 Do not allow exiting the form by BACK key press
+//		 The dialog has a Cancel key for that purpose
+//	-humpty: Actually, we will allow BACK key to finish by default.
+
+	private void handleOK() {
+
+		// The user has pressed OK
+
+		// Ref: https://github.com/mougino/hbasic/issues/11 - Use shared path initialization helper
+		ensureBasicPathsInitialized();
 
 		String progFileName = theText1.getText().toString().trim();	// the BASIC! program file name
 		String iconFileName = theText2.getText().toString().trim();	// the icon bitmap file name

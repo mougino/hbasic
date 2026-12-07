@@ -48,16 +48,33 @@ This file is part of BASIC! for Android
 		style="@style/s_label"
 		android:textSize="14sp"
 	/>
-	<EditText android:id="@+id/the_text1"
+	<!-- Ref: https://github.com/mougino/hbasic/issues/11 - Disabled text field with [...] browse button -->
+	<LinearLayout
 		android:layout_width="fill_parent"
-		android:layout_height="40dip"
+		android:layout_height="wrap_content"
+		android:orientation="horizontal"
 		android:layout_marginBottom="5dip"
-		android:inputType="text|textNoSuggestions"
-		android:imeActionLabel="OK"
-		android:imeOptions="actionDone"
-		style="@style/s_edit_text"
-		android:textSize="16sp"
-	/>
+	>
+		<EditText android:id="@+id/the_text1"
+			android:layout_width="0dip"
+			android:layout_height="40dip"
+			android:layout_weight="1"
+			android:enabled="false"
+			android:focusable="false"
+			android:inputType="text|textNoSuggestions"
+			android:imeActionLabel="OK"
+			android:imeOptions="actionDone"
+			style="@style/s_edit_text"
+			android:textSize="16sp"
+		/>
+		<Button android:id="@+id/browse_prog_button"
+			android:layout_width="wrap_content"
+			android:layout_height="40dip"
+			android:layout_marginLeft="5dip"
+			android:text="..."
+			style="@style/s_button"
+		/>
+	</LinearLayout>
 	<TextView android:id="@+id/enter_text2"
 		android:layout_width="fill_parent"
 		android:layout_height="wrap_content"
@@ -66,16 +83,33 @@ This file is part of BASIC! for Android
 		style="@style/s_label"
 		android:textSize="14sp"
 	/>
-	<EditText android:id="@+id/the_text2"
+	<!-- Ref: https://github.com/mougino/hbasic/issues/11 - Disabled text field with [...] browse button -->
+	<LinearLayout
 		android:layout_width="fill_parent"
-		android:layout_height="40dip"
+		android:layout_height="wrap_content"
+		android:orientation="horizontal"
 		android:layout_marginBottom="5dip"
-		android:inputType="text|textNoSuggestions"
-		android:imeActionLabel="OK"
-		android:imeOptions="actionDone"
-		style="@style/s_edit_text"
-		android:textSize="16sp"
-	/>
+	>
+		<EditText android:id="@+id/the_text2"
+			android:layout_width="0dip"
+			android:layout_height="40dip"
+			android:layout_weight="1"
+			android:enabled="false"
+			android:focusable="false"
+			android:inputType="text|textNoSuggestions"
+			android:imeActionLabel="OK"
+			android:imeOptions="actionDone"
+			style="@style/s_edit_text"
+			android:textSize="16sp"
+		/>
+		<Button android:id="@+id/browse_icon_button"
+			android:layout_width="wrap_content"
+			android:layout_height="40dip"
+			android:layout_marginLeft="5dip"
+			android:text="..."
+			style="@style/s_button"
+		/>
+	</LinearLayout>
 	<TextView android:id="@+id/enter_text3"
 		android:layout_width="fill_parent"
 		android:layout_height="wrap_content"
