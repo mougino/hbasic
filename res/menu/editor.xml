@@ -54,8 +54,8 @@ This file is part of BASIC! for Android
     <item android:id="@+id/format"
     android:title="@string/format"/>
 
-    <item android:id="@+id/delete"
-    android:title="@string/delete"/>
+    <item android:id="@+id/fileman"
+    android:title="@string/fileman"/>
 
     <item android:id="@+id/ftpserver"
     android:title="FTP Server"/>

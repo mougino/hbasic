@@ -643,20 +643,20 @@ public class Editor extends Activity {
 				doFormatDialog();
 				return true;
 
-			case R.id.delete:								// DELETE
+			case R.id.fileman:								// FILE MANAGER
 				DisplayText = mText.getText().toString();	// get the text being displayed
 
 				// First make sure that the SD Card is present and can be written to
 
 				// if the SD Card is not available or writable pop some toast and do
-				// not call Delete
+				// not call the file manager
 
 				if (!Basic.checkSDCARD('w')) {
 					Basic.toaster(this,"External storage not available or not writable.");
 					return true;
 				}
 
-				startActivity(new Intent(this, Delete.class));	// Go to Delete Activity
+				startActivity(new Intent(this, FileManager.class));	// Go to File Manager Activity
 				return true;
 
 			case R.id.settings:								// SETTINGS

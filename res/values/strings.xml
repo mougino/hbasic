@@ -35,7 +35,7 @@ This file is part of BASIC! for Android
     <string name="editor_name">Program Editor</string>
     <string name="about_name">About hBasic</string>
     <string name="load_name">Load File</string>
-    <string name="delete_name">Files</string>
+    <string name="fileman_name">File Manager</string>
     <string name="help_name">Commands</string>
     <string name="settings_name">Preferences</string>
     <string name="search_name">Search</string>
@@ -73,7 +73,7 @@ This file is part of BASIC! for Android
 	<string name="run">Run</string>
 	<string name="load">Load</string>
 	<string name="save">Save</string>
-	<string name="delete">Files</string>
+	<string name="fileman">File Manager</string>
 	<string name="search">Search</string>
 	<string name="format">Format</string>
 	<string name="clear">Clear</string>

@@ -42,7 +42,7 @@
 				android:id="@+id/tvFilesTitle"
 				android:layout_width="wrap_content"
 				android:layout_height="wrap_content"
-				android:text="@string/delete_name"
+				android:text="@string/fileman_name"
 				android:textColor="#FFFFFF"
 				android:textSize="18sp"
 				android:textStyle="bold"

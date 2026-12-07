@@ -184,11 +184,11 @@ This file is part of BASIC! for Android
 		</activity>
 
 		<activity
-			android:id="@+id/delete_screen"
-			android:name=".Delete"
+			android:id="@+id/fileman_screen"
+			android:name=".FileManager"
 			android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout"
 			android:screenOrientation="locked"
-			android:label="@string/delete_name"
+			android:label="@string/fileman_name"
 			android:exported="true" >
 		</activity>
 

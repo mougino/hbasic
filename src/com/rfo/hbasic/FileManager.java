@@ -68,7 +68,7 @@ import static com.rfo.hbasic.Editor.stripDirMark;
  * Basic file browser supporting navigation, multi-select (long-press),
  * Copy, Cut, Paste, single-item Rename, and Delete with confirmation.
  */
-public class Delete extends Activity {
+public class FileManager extends Activity {
 	private static final String LOGTAG = "FilesBrowser";
 
 	private enum ClipboardMode {
@@ -107,7 +107,7 @@ public class Delete extends Activity {
 		mRootPath = canonicalOrAbs(Basic.getFilePath());
 		mDirPath = mRootPath;
 
-		setContentView(R.layout.delete);
+		setContentView(R.layout.file_manager);
 
 		mTvTitle = (TextView) findViewById(R.id.tvFilesTitle);
 		mTvPath = (TextView) findViewById(R.id.tvFilesPath);
@@ -292,7 +292,7 @@ public class Delete extends Activity {
 
 			mBtnRename.setVisibility(View.GONE);
 			mBtnDelete.setVisibility(View.GONE);
-			mTvTitle.setText("Files (" + (mClipboardMode == ClipboardMode.COPY ? "Copy " : "Cut ")
+			mTvTitle.setText(getString(R.string.fileman_name) + " (" + (mClipboardMode == ClipboardMode.COPY ? "Copy " : "Cut ")
 					+ mClipboardFiles.size() + ")");
 			return;
 		}
@@ -300,7 +300,7 @@ public class Delete extends Activity {
 		int count = mSelectedNames.size();
 		if (count == 0) {
 			mActionBar.setVisibility(View.GONE);
-			mTvTitle.setText(getResources().getString(R.string.delete_name));
+			mTvTitle.setText(getResources().getString(R.string.fileman_name));
 			return;
 		}
 
@@ -321,7 +321,7 @@ public class Delete extends Activity {
 		mBtnDelete.setVisibility(View.VISIBLE);
 		mBtnDelete.setEnabled(true);
 		mBtnDelete.setAlpha(1.0f);
-		mTvTitle.setText("Files (" + count + " selected)");
+		mTvTitle.setText(getString(R.string.fileman_name) + " (" + count + " selected)");
 	}
 
 	private void promptRename(final String oldName) {
