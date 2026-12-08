@@ -466,6 +466,7 @@ public class Web extends Activity {
 					"        if(r!==s){" +
 					"          origSetAttr.call(el,'src',r);" +
 					"          if(el.tagName==='SOURCE' && el.parentElement) el.parentElement.load();" +
+					"          else if(el instanceof HTMLMediaElement) el.load();" + // Refs: #13
 					"        }" +
 					"      }" +
 					"    }" +
@@ -800,15 +801,22 @@ public class Web extends Activity {
 		}
 
 		// Fix #3: JS can ask Java for the real content:// URI of any relative media path
+		// Fix #3, Refs: #13: JS can ask Java for the real content:// or local file:// URI of any relative media path
 		@JavascriptInterface
 		public String resolveSafUri(String relPath) {
 			if (Run.saf_base == null || relPath == null) return "";
 			try {
 				while (relPath.startsWith("/")) relPath = relPath.substring(1);
 				relPath = Uri.decode(relPath); // Refs #3: Preserve '+' in filenames
+				// 1. Check active SAF directory first
 				DocumentFileCompat doc = SAFtools.FindFile(relPath);
 				if (doc != null && doc.isFile()) {
 					return doc.getUri().toString();
+				}
+				// 2. Refs: #13: Fall back to local internal rfo-basic/data/ directory
+				File localFile = new File(Basic.getDataPath(relPath));
+				if (localFile.exists() && localFile.isFile()) {
+					return Uri.fromFile(localFile).toString();
 				}
 			} catch (Exception e) {
 				Log.w(LOGTAG, "resolveSafUri error: " + e);
