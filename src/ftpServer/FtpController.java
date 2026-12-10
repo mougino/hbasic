@@ -35,6 +35,7 @@ public class FtpController extends Service
 
 	public static final String ACTION_START = "com.rfo.hbasic.FTP_START";
 	public static final String ACTION_STOP  = "com.rfo.hbasic.FTP_STOP";
+	public static final String ACTION_STATE_CHANGED = "com.rfo.hbasic.FTP_STATE_CHANGED"; // Refs #14
 
 	private Thread udpThread;
 	private DatagramSocket udpSocket;
@@ -63,6 +64,31 @@ public class FtpController extends Service
 		appCtx.startService(intent);
 	}
 
+	// Refs #14: Notify UI (e.g., Settings screen) that FTP server running state changed
+	private void notifyStateChanged()
+	{
+		Intent intent = new Intent(ACTION_STATE_CHANGED);
+		intent.setPackage(getPackageName());
+		sendBroadcast(intent);
+	}
+
+	// Refs #14: Post the idle/stopped notification directly without starting FtpController Service
+	public static void showStoppedNotification(Context context)
+	{
+		if (Basic.ftpserver != null && Server.serverRunning) return;
+		Context appCtx = context.getApplicationContext();
+		Notification notif = buildNotification(
+			appCtx,
+			"hBasic FTP Server",
+			"Server stopped",
+			"Start Server",
+			ACTION_START,
+			false
+		);
+		NotificationManager nm = (NotificationManager) appCtx.getSystemService(Context.NOTIFICATION_SERVICE);
+		if (nm != null) nm.notify(NOTIF_ID, notif);
+	}
+
 	public static void shutdown(Context context)
 	{
 		Context appCtx = context.getApplicationContext();
@@ -79,7 +105,9 @@ public class FtpController extends Service
 		if (ACTION_STOP.equals(action))
 		{
 			stopFtpInternal();
+			notifyStateChanged(); // Refs #14
 			Notification notif = buildNotification(
+				this,
 				"hBasic FTP Server",
 				"Server stopped",
 				"Start Server",
@@ -124,6 +152,7 @@ public class FtpController extends Service
 			String body = "Server started at " + currentIp + ":" + Server.controlPort
 				+ "\nUser: " + Worker.validUser + " | Pwd: " + Worker.validPassword;
 			Notification running = buildNotification(
+				this,
 				"hBasic FTP Server",
 				body,
 				"Stop Server",
@@ -157,6 +186,7 @@ public class FtpController extends Service
 			String body = "Server started at " + Server.myIP + ":" + port
 				+ "\nUser: " + Worker.validUser + " | Pwd: " + Worker.validPassword;
 			Notification running = buildNotification(
+				this,
 				"hBasic FTP Server",
 				body,
 				"Stop Server",
@@ -164,11 +194,14 @@ public class FtpController extends Service
 				true
 			);
 			promoteToForeground(running);
+			notifyStateChanged(); // Refs #14
 		}
 		else
 		{
 			Basic.ftpserver = null;
+			notifyStateChanged(); // Refs #14
 			Notification err = buildNotification(
+				this,
 				"hBasic FTP Server",
 				"Server error: port " + port + " unavailable (" + Server.lastError + ")",
 				"Start Server",
@@ -281,10 +314,10 @@ public class FtpController extends Service
 		udpThread = null;
 	}
 
-	private Notification buildNotification(String title, String body,
-	                                       String actionLabel, String actionIntentName, boolean ongoing)
+	private static Notification buildNotification(Context context, String title, String body,
+	                                              String actionLabel, String actionIntentName, boolean ongoing)
 	{
-		NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+		NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
 		if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
 		{
 			NotificationChannel channel = new NotificationChannel(
@@ -295,7 +328,7 @@ public class FtpController extends Service
 			nm.createNotificationChannel(channel);
 		}
 
-		Intent actionIntent = new Intent(this, FtpController.class);
+		Intent actionIntent = new Intent(context, FtpController.class);
 		actionIntent.setAction(actionIntentName);
 
 		int flags = PendingIntent.FLAG_UPDATE_CURRENT;
@@ -304,35 +337,35 @@ public class FtpController extends Service
 			flags |= PendingIntent.FLAG_IMMUTABLE;
 		}
 		PendingIntent pendingAction = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-			? PendingIntent.getForegroundService(this, 0, actionIntent, flags)
-			: PendingIntent.getService(this, 0, actionIntent, flags);
+			? PendingIntent.getForegroundService(context, 0, actionIntent, flags)
+			: PendingIntent.getService(context, 0, actionIntent, flags);
 
-		// Refs #9 (https://github.com/mougino/hbasic/issues/9):
+		// Refs #9 (https://github.com):
 		// Tap notification body to resume hBasic without restarting the task
-		Intent launchIntent = getPackageManager().getLaunchIntentForPackage(getPackageName());
+		Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
 		if (launchIntent == null)
 		{
-			launchIntent = new Intent(this, Basic.class);
+			launchIntent = new Intent(context, Basic.class);
 		}
 		launchIntent.setPackage(null);
 		launchIntent.setAction(Intent.ACTION_MAIN);
 		launchIntent.addCategory(Intent.CATEGORY_LAUNCHER);
 		launchIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
 
-		PendingIntent contentIntent = PendingIntent.getActivity(this, 1, launchIntent, flags);
+		PendingIntent contentIntent = PendingIntent.getActivity(context, 1, launchIntent, flags);
 
 		Notification.Builder builder = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-			? new Notification.Builder(this, CHANNEL_ID)
-			: new Notification.Builder(this);
+			? new Notification.Builder(context, CHANNEL_ID)
+			: new Notification.Builder(context);
 
 		Notification.Action action = new Notification.Action.Builder(0, actionLabel, pendingAction).build();
 
 		return builder.setSmallIcon(R.drawable.ic_stat_ftp) // Fix #5: Alpha-only silhouette avoids white square
-		              .setLargeIcon(BitmapFactory.decodeResource(getResources(), R.mipmap.icon)) // Refs #5: Full-color hBasic icon in shade
+		              .setLargeIcon(BitmapFactory.decodeResource(context.getResources(), R.mipmap.icon)) // Refs #5: Full-color hBasic icon in shade
 		              .setContentTitle(title)
 		              .setContentText(body)
 		              .setStyle(new Notification.BigTextStyle().bigText(body))
-		              .setContentIntent(contentIntent) // Refs #9 (https://github.com/mougino/hbasic/issues/9): Bring hBasic to front on tap
+		              .setContentIntent(contentIntent) // Refs #9 (https://github.com): Bring hBasic to front on tap
 		              .setOngoing(ongoing)
 		              .setOnlyAlertOnce(true)
 		              .addAction(action)

@@ -342,6 +342,15 @@ public class Editor extends Activity {
 		mText.setText(DisplayText);								// Put the text lines into Object
 		InitialProgramSize = DisplayText.length();
 		Saved = true;
+
+		// Refs #14: Autostart FTP server or show startup notification per user preferences (hBasic Editor only)
+		if (mSavedInstanceState == null && !Basic.DoAutoRun && "com.rfo.hbasic".equals(Basic.mBasicPackage)) {
+			if (Settings.getFtpAutostart(this)) {
+				ftpServer.FtpController.startServer(this);
+			} else if (Settings.getFtpShowNotif(this)) {
+				ftpServer.FtpController.showStoppedNotification(this);
+			}
+		}
 	}//_onCreate
 
 	@Override

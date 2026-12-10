@@ -44,6 +44,10 @@ import android.content.SharedPreferences.OnSharedPreferenceChangeListener;
 
 import android.content.pm.ActivityInfo;
 import android.content.res.Resources;
+import android.content.BroadcastReceiver; // Refs #14
+import android.content.Intent; // Refs #14
+import android.content.IntentFilter; // Refs #14
+
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
@@ -63,6 +67,7 @@ import android.view.Menu;
 import android.view.MenuItem;
 
 import android.provider.Settings.System;
+import android.widget.Toast; // Refs #14
 
 // Called from Editor when user presses Menu->Settings
 
@@ -79,10 +84,10 @@ public class Settings extends PreferenceActivity implements
 	public static boolean changeBaseDrive = false;
 
 	@Override
-	protected void onCreate(Bundle savedInstanceState) {	// The method sets the initial displayed
-		super.onCreate(savedInstanceState);					// checked state from the xml file
+	protected void onCreate(Bundle savedInstanceState) {
+		super.onCreate(savedInstanceState);
 
-		addPreferencesFromResource(R.xml.settings);			// it does not affect the above variables
+		addPreferencesFromResource(R.xml.settings);
 		setBaseDriveList();
 		for (String key : PreferenceManager.getDefaultSharedPreferences(this)
 							.getAll().keySet())
@@ -94,14 +99,10 @@ public class Settings extends PreferenceActivity implements
 				pref.setSummary(etp.getText());
 			}
 		}
-		Preference pref = findPreference("ftp_pref");
-		if	(		(pref !=null)
-				&&	(pref instanceof PreferenceScreen)
-				&&	(Basic.ftpserver !=null)
-			)
-		{
-			pref.setSummary (Basic.ftpserver.myIP + ":" +Basic.ftpserver.controlPort);
-		}
+
+		// Refs #14: Set initial FTP summary and gray out notification sub-option if autostart is checked
+		updateFtpPrefSummary();
+		updateFtpNotifPrefState(getFtpAutostart(this));
 	}
 
 	@Override
@@ -109,16 +110,29 @@ public class Settings extends PreferenceActivity implements
 	{
 		super.onPause();
 		SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        prefs.unregisterOnSharedPreferenceChangeListener( this );
+		prefs.unregisterOnSharedPreferenceChangeListener(this);
+		unregisterReceiver(mFtpStateReceiver); // Refs #14
 	}
 
-    @Override
-    public void onResume()
-    {
-        super.onResume();
+	@Override
+	public void onResume()
+	{
+		super.onResume();
 		SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        prefs.registerOnSharedPreferenceChangeListener( this );
-    }
+		prefs.registerOnSharedPreferenceChangeListener(this);
+
+		// Refs #14: Refresh FTP summary on resume and listen for async start/stop broadcasts
+		updateFtpPrefSummary();
+		IntentFilter filter = new IntentFilter(ftpServer.FtpController.ACTION_STATE_CHANGED);
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+		{
+			registerReceiver(mFtpStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+		}
+		else
+		{
+			registerReceiver(mFtpStateReceiver, filter);
+		}
+	}
 
     public void onSharedPreferenceChanged(SharedPreferences sharedPreferences,
             String key)
@@ -129,12 +143,66 @@ public class Settings extends PreferenceActivity implements
             EditTextPreference etp = (EditTextPreference) pref;
             pref.setSummary(etp.getText());
         }
+		// Refs #14: Update notification sub-option enabled state when autostart toggles
+		if ("ftp_autostart".equals(key))
+		{
+			updateFtpNotifPrefState(sharedPreferences.getBoolean(key, false));
+		}
 											// update the defaultTextStyle.
 		if (Basic.defaultTextStyle != null) Basic.defaultTextStyle.refresh();
     }//_onSharedPreferenceChanged
 
+	// Refs #14: Helper to disable/gray out ftp_show_notif if ftp_autostart is enabled
+	private void updateFtpNotifPrefState(boolean autostart)
+	{
+		Preference showNotifPref = findPreference("ftp_show_notif");
+		if (showNotifPref != null)
+		{
+			showNotifPref.setEnabled(!autostart);
+		}
+	}
+
+	// Refs #14: Refresh ftp_pref summary when FTP server starts/stops asynchronously
+	private final BroadcastReceiver mFtpStateReceiver = new BroadcastReceiver()
+	{
+		@Override
+		public void onReceive(Context context, Intent intent)
+		{
+			updateFtpPrefSummary();
+		}
+	};
+
+	// Refs #14: Refresh ftp_pref and ftp_start_now state/summaries when FTP server starts or stops
+	private void updateFtpPrefSummary()
+	{
+		boolean isRunning = (Basic.ftpserver != null && ftpServer.Server.serverRunning);
+		String endpoint = isRunning ? (ftpServer.Server.myIP + ":" + Basic.ftpserver.controlPort) : "";
+
+		Preference ftpPref = findPreference("ftp_pref");
+		if (ftpPref instanceof PreferenceScreen)
+		{
+			ftpPref.setSummary(isRunning ? endpoint : "Change configuration");
+		}
+
+		Preference startNowPref = findPreference("ftp_start_now");
+		if (startNowPref != null)
+		{
+			startNowPref.setEnabled(!isRunning);
+			startNowPref.setSummary(isRunning
+				? ("Running at " + endpoint)
+				: "Start server and show status-bar notification");
+		}
+	}
+
 	@Override
 	public boolean onPreferenceTreeClick (PreferenceScreen preferenceScreen, Preference preference) {
+		String key = preference.getKey();
+		// Refs #14: Trigger FTP server and notification immediately from settings
+		if ("ftp_start_now".equals(key)) {
+			ftpServer.FtpController.startServer(this);
+			Toast.makeText(this, "FTP Server started", Toast.LENGTH_SHORT).show();
+			return true;
+		}
 		String title = preference.getTitle().toString();
 		changeBaseDrive |= title.equals("Base Drive");
 		return false;
@@ -413,5 +481,18 @@ public class Settings extends PreferenceActivity implements
 				.getString("ftp_password", "hbasic");
 		return s;
 	}//_getFtpPassword
+
+	// Refs #14: FTP autostart & startup notification getters
+	public static boolean getFtpAutostart(Context context)
+	{
+		return PreferenceManager.getDefaultSharedPreferences(context)
+				.getBoolean("ftp_autostart", false);
+	}//_getFtpAutostart
+
+	public static boolean getFtpShowNotif(Context context)
+	{
+		return PreferenceManager.getDefaultSharedPreferences(context)
+				.getBoolean("ftp_show_notif", true);
+	}//_getFtpShowNotif
 //------------------------------------------
 }//_class Settings

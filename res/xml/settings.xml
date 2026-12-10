@@ -249,6 +249,25 @@
 			app:summary="(normally do not use)"
 			app:defaultValue="false"
 		/>
+		<!-- Refs #14: Autostart FTP server, conditional notification toggle, and manual trigger -->
+		<CheckBoxPreference
+			app:key="ftp_autostart"
+			app:title="Autostart FTP server"
+			app:summary="Start FTP server automatically when hBasic opens"
+			app:defaultValue="false"
+		/>
+		<CheckBoxPreference
+			app:key="ftp_show_notif"
+			app:title="Show server notification at startup"
+			app:summary="Display FTP notification when autostart is disabled"
+			app:defaultValue="true"
+		/>
+		<Preference
+			app:key="ftp_start_now"
+			app:title="Start FTP Server now"
+			app:summary="Start server and show status-bar notification"
+			android:persistent="false"
+		/>
     </PreferenceScreen>
     <ListPreference
         app:key="base_drive_pref"
